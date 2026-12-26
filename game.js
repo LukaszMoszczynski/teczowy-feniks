@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id)
 let best=0
 try{best=Number(localStorage.frunio)||0}catch{}
 $('record').textContent=best+' m'
-let count=0,pitch=0, state='intro',y=360,v=0,dist=0,gates=[],notes=[],phase=0,elapsed=0,end=0,score=0
+let pitch=0, state='intro',y=360,v=0,dist=0,gates=[],notes=[],phase=0,elapsed=0,end=0,score=0
 let ctx,bus,muted=false,duration=0,playAt=0
 function audio(){
  if(!window.AudioContext)return
@@ -44,7 +44,7 @@ function jump(){if(!bird.naturalWidth||!sky.naturalWidth)return
  if(state==='over'&&t-end<.45)return
  if(state!=='flight'){
  if(bus){bus.disconnect();bus=null;audio()}
- state='flight';count=dist=elapsed=score=0;pitch=0;notes=[360];y=360;gates=[];phase=0
+ state='flight';dist=elapsed=score=0;pitch=0;notes=[360];y=360;gates=[];phase=0
  $('hint').style.display='none'
  }
  v=-352
@@ -54,33 +54,39 @@ canvas.onpointerdown=e=>{if(e.button===0){if(state==='intro'&&e.pointerType==='t
 window.onkeydown=e=>{
  if(e.code==='Space'){e.preventDefault();if(!e.repeat)jump()}
 }
-const px=()=>Math.min(W*.28,310),scale=()=>Math.min(1,W/550)
-function nextGate(last,index,time){
- const level=Math.min(1,time/28)
- let mid=324
+const px=()=>310
+// Use the distance at the centre of each pipe, so visible gates never resize.
+function difficulty(metres){
+ const level=Math.floor(metres/100)
+ const k=1-Math.pow(.78,level)
+ return {level,speed:210+204*k,gap:270-130*k,spacing:425-98*k,minRise:24+62*k,maxRise:55+110*k}
+}
+function nextGate(last){
+ const spacing=last?difficulty(last.at/12).spacing+Math.random()*22:660
+ const at=(last?.at||0)+spacing
+ const {gap,minRise,maxRise}=difficulty(at/12)
+ let mid=342
  if(last){
- const span=87+Math.random()*(49+35*level)
+ const span=minRise+Math.random()*(maxRise-minRise)
  let sign=Math.random()<.5?-1:1
  if(last.mid+span*sign<174||last.mid+span*sign>546)sign=-sign
  mid=last.mid+sign*span
  }
- const gap=191-48*level
- const dx=355-28*level+Math.random()*30
- return {mid,gap,x:last?last.x+dx:px()+495}
+ return {at,mid,gap,x:px()+at-dist}
 }
 function update(dt){
  elapsed+=dt
- const speed=(285+Math.min(129,elapsed*4.3))*scale()
- dist+=speed*dt/scale();score=Math.floor(dist/12)
+ const speed=difficulty(score).speed
+ dist+=speed*dt;score=Math.floor(dist/12)
  v+=1070*dt;y+=v*dt
  phase+=dt*(v<0?12:7)
  if(notes.length<=elapsed*8)notes.push(y)
  pitch+=(Math.min(.5,v*.00087)-pitch)*(1-Math.exp(-11*dt))
- for(let g of gates)g.x-=speed*dt
+ for(let g of gates)g.x=px()+g.at-dist
  if(gates[0]?.x<-190)gates.shift()
  let last=gates.at(-1)
- if(!last||last.x<W-290){
- const g=nextGate(last,count++,elapsed)
+ if(!last||last.x<W-265){
+ const g=nextGate(last)
  gates.push(g)
  }
  if(y<17||y>703||gates.some(g=>hits(g,px(),y))){
@@ -154,10 +160,13 @@ function frame(ms){
  if(state==='intro')menu()
  else{
  for(let g of gates)drawGate(g)
- chick(px(),y,.47*scale(),pitch,phase)
+ chick(px(),y,.47,pitch,phase)
  if(state==='over')results()
  }
  if(state!=='flight')button()
+ const stage=1+Math.floor(score/100)
+ $('level').hidden=state==='intro'
+ if($('level').textContent!=='Poziom '+stage)$('level').textContent='Poziom '+stage
  $('meters').textContent=score+' m'
  requestAnimationFrame(frame)
 }
@@ -169,6 +178,8 @@ async function enterScreen(){
  if(navigator.maxTouchPoints)await screen.orientation.lock('landscape')
  }catch{}
 }
+
+
 
 
 
