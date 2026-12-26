@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id)
 let best=0
 try{best=Number(localStorage.feniks)||0}catch{}
 $('record').textContent=best+' m'
-let state='intro',y=360,v=0,dist=0,gates=[],trail=[],notes=[],phase=0,elapsed=0,end=0,score=0
+let pitch=0, state='intro',y=360,v=0,dist=0,gates=[],trail=[],notes=[],phase=0,elapsed=0,end=0,score=0
 let ctx,bus,muted=false,duration=0,playAt=0
 function audio(){
  if(!window.AudioContext)return
@@ -44,7 +44,7 @@ function jump(){
  if(state==='over'&&t-end<.45)return
  if(state!=='flight'){
  if(bus){bus.disconnect();bus=null;audio()}
- state='flight';dist=elapsed=score=0;trail=[];notes=[360];y=360;gates=[];phase=0
+ state='flight';dist=elapsed=score=0;trail=[];pitch=0;notes=[360];y=360;gates=[];phase=0
  $('hint').style.display='none'
  }
  v=-352
@@ -62,8 +62,10 @@ function update(dt){
  v+=1070*dt;y+=v*dt
  phase+=dt*(v<0?12:7)
  if(notes.length<=elapsed*8)notes.push(y)
- trail.unshift([px()-12*scale(),y])
+ pitch+=(Math.min(.5,v*.00087)-pitch)*(1-Math.exp(-11*dt))
+ const tip=tailTip(px(),y,.48*scale(),pitch,phase)
  for(let p of trail)p[0]-=speed*dt
+ trail.unshift(tip)
  while(trail.length&&trail.at(-1)[0]<-12)trail.pop()
  for(let g of gates)g.x-=speed*dt
  if(gates[0]?.x<-50)gates.shift()
@@ -87,29 +89,48 @@ function label(str,x,y,size,fill,outline,width=W*.9){
  if(outline){c.strokeStyle=outline;c.lineWidth=size*.093;c.strokeText(str,x,y,width)}
  c.fillStyle=fill;c.fillText(str,x,y,width)
 }
-function ribbon(x,y,s){
- for(let j=0;j<7;j++){
- c.beginPath()
- if(state==='intro'){
- for(let i=0;i<100;i++){
- let u=i/100
- c.lineTo(x-25*s-u*W*.55,y+u*50+sin(u*8-t*2)*u*55+(j-3)*(5+u*6))
+function tailTip(x,y,s,angle,flap){
+ const u=-162,h=22+12*sin(flap*.55+.72)
+ return [x+s*(u*cos(angle)-h*sin(angle)),y+s*(u*sin(angle)+h*cos(angle))]
+}
+function ribbon(x,y,s,angle,flap){
+ const [tx,ty]=tailTip(x,y,s,angle,flap)
+ const intro=state==='intro', points=[]
+ if(intro){
+ for(let i=0;i<=100;i++){
+ const u=i/100
+ points.push([tx-u*(tx+20),ty+u*30+sin(u*7-t*2)*u*48])
  }
  }else{
- for(let [a,b] of trail)c.lineTo(a,b+(j-3)*3*scale())
+ // Sample the tail path at fixed distances, smoothing the turn after a flap.
+ let j=0
+ for(let d=0;d<tx+16;d+=2){
+ while(j<trail.length-1 && trail[j][0]>tx-d)j++
+ if(!trail[j]||trail[j][0]>tx-d)break
+ const a=trail[Math.max(0,j-1)],b=trail[j]
+ points.push([tx-d,a[1]+(b[1]-a[1])*(a[0]-tx+d)/(a[0]-b[0]||1)])
  }
- c.strokeStyle=grad(0,0,x,0,colors[j]+'00',colors[j]+'99',colors[j])
- c.lineWidth=state==='intro'?9:4*scale();c.stroke()
  }
- for(let i=0;i<30;i++){
+ if(points.length<2)return
+ const band=intro?6:2.55
+ c.save()
+ for(let j=0;j<7;j++){
+ c.beginPath()
+ points.forEach(([a,b],i)=>c.lineTo(a,b+(j-3)*band*(1+.55*i/points.length)*Math.min(1,.14+(tx-a)/(band*10))))
+ c.strokeStyle=grad(points.at(-1)[0],0,tx,0,colors[j]+'00',colors[j]+'55',colors[j]+'aa')
+ c.lineWidth=band*1.15;c.stroke()
+ }
+ for(let i=0;i<24;i++){
  const u=(t*.46+i*.133)%1
- const p=state==='intro'?[x-u*W*.55,y+u*50+sin(u*8-t*2)*u*55]:trail[Math.floor(u*trail.length)]
- if(p)star(p[0],p[1]+sin(i*13)*36,5*sin(u*PI))
+ const p=points[Math.floor(u*points.length)]
+ c.globalAlpha=.78*(1-u)
+ star(p[0],p[1]+sin(i*13)*band*4,5*sin(u*PI))
  }
+ c.restore()
 }
 function menu(){
  const m=W/2,sz=Math.min(91,W*.106),s=Math.min(1.52,W/298),x=m+42*s,b=371+sin(t*3)*9
- ribbon(x,b,s)
+ ribbon(x,b,s,-.07+.04*sin(t*3),4.45+1.12*sin(t*4.4))
  phoenix(x,b,s,-.07+.04*sin(t*3),4.45+1.12*sin(t*4.4))
  c.save();c.shadowColor='#391463';c.shadowBlur=14;c.shadowOffsetY=6
  label('Tęczowy Feniks',m,151,sz,grad(0,119,0,195,'#fffde6','#fff5ba','#ffc24d','#ff892e'),'#69255c')
@@ -157,7 +178,7 @@ function frame(ms){
  if(state==='intro')menu()
  else{
  for(let g of gates){spire(g.x,g.mid-g.gap/2,-1);spire(g.x,g.mid+g.gap/2,1)}
- ribbon(px(),y,scale());phoenix(px(),y,.48*scale(),Math.min(.62,v*.001),phase)
+ ribbon(px(),y,.48*scale(),pitch,phase);phoenix(px(),y,.48*scale(),pitch,phase)
  if(state==='over')results()
  }
  if(state!=='flight')button()
@@ -172,3 +193,5 @@ async function enterScreen(){
  if(navigator.maxTouchPoints)await screen.orientation.lock('landscape')
  }catch{}
 }
+
+
