@@ -39,7 +39,7 @@ $('sound').onclick=()=>{
 }
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():enterScreen()
 if(!document.fullscreenEnabled)$('full').hidden=true
-function jump(){if(!bird.naturalWidth||!towers.naturalWidth||!sky.naturalWidth)return
+function jump(){if(!tailReady||!bird.naturalWidth||!towers.naturalWidth||!sky.naturalWidth)return
  audio()
  if(state==='over'&&t-end<.45)return
  if(state!=='flight'){
@@ -55,9 +55,24 @@ window.onkeydown=e=>{
  if(e.code==='Space'){e.preventDefault();if(!e.repeat)jump()}
 }
 const px=()=>Math.min(W*.28,310),scale=()=>Math.min(1,W/550)
+function nextGate(last,index,time){
+ const level=Math.min(1,time/28)
+ const kind=index<designs.length?index:(last.kind+1+Math.floor(Math.random()*(designs.length-1)))%designs.length
+ let mid=324
+ if(last){
+ const span=87+Math.random()*(49+35*level)
+ let sign=Math.random()<.5?-1:1
+ if(last.mid+span*sign<174||last.mid+span*sign>546)sign=-sign
+ mid=last.mid+sign*span
+ }
+ const extra=[0,12,0,28,28,24][kind]
+ const gap=184-62*level+extra
+ const dx=338-34*level+Math.random()*32+(kind===4||last?.kind===4?36:0)
+ return {kind,mid,seed:Math.random()*Math.PI*2,gap,x:last?last.x+dx:px()+495}
+}
 function update(dt){
  elapsed+=dt
- const speed=(210+Math.min(105,elapsed*2.2))*scale()
+ const speed=(285+Math.min(129,elapsed*4.3))*scale()
  dist+=speed*dt/scale();score=Math.floor(dist/12)
  v+=1070*dt;y+=v*dt
  phase+=dt*(v<0?12:7)
@@ -70,11 +85,9 @@ function update(dt){
  for(let g of gates)g.x-=speed*dt
  if(gates[0]?.x<-190)gates.shift()
  let last=gates.at(-1)
- if(!last||last.x<W-360*scale()){
- const mid=last?Math.min(503,Math.max(217,last.mid+Math.random()*278-139)):360
-  const kind=count<designs.length?count:(last.kind+1+Math.floor(Math.random()*(designs.length-1)))%designs.length
- count++
- gates.push({kind,seed:Math.random()*6.28,x:last?last.x+360*scale():Math.min(W+52,px()+550),mid,gap:Math.max(192,272-elapsed*2.4)+(kind>2?30:0)})
+ if(!last||last.x<W-290){
+ const g=nextGate(last,count++,elapsed)
+ gates.push(g)
  }
  if(y<12||y>708||gates.some(g=>hits(g,px(),y))){
  state='over';end=t;notes.push(y);song()
@@ -89,40 +102,45 @@ function label(str,x,y,size,fill,outline,width=W*.9){
  c.fillStyle=fill;c.fillText(str,x,y,width)
 }
 function tailTip(x,y,s,angle,flap){
- const u=-162,h=22+12*sin(flap*.55+.72)
- return [x+s*(u*cos(angle)-h*sin(angle)),y+s*(u*sin(angle)+h*cos(angle))]
+ const a=angle+tailAngle(flap)
+ const u=-24*cos(angle)-147*cos(a)+6*sin(a)-10*sin(angle)
+ const h=-24*sin(angle)-147*sin(a)-6*cos(a)+10*cos(angle)
+ return [x+s*u,y+s*h]
 }
 function ribbon(x,y,s,angle,flap){
  const [tx,ty]=tailTip(x,y,s,angle,flap)
  const intro=state==='intro', points=[]
- if(intro){
- for(let i=0;i<=100;i++){
- const u=i/100
- points.push([tx-u*(tx+20),ty+u*30+sin(u*7-t*2)*u*48])
- }
- }else{
- // Sample the tail path at fixed distances, smoothing the turn after a flap.
+ const axis=angle+tailAngle(flap)
  let j=0
  for(let d=0;d<tx+16;d+=2){
- while(j<trail.length-1 && trail[j][0]>tx-d)j++
+ const u=d/tx
+ let h
+ if(intro)h=ty+u*30+sin(u*7-t*2)*u*48
+ else{
+ while(j<trail.length-1&&trail[j][0]>tx-d)j++
  if(!trail[j]||trail[j][0]>tx-d)break
  const a=trail[Math.max(0,j-1)],b=trail[j]
- points.push([tx-d,a[1]+(b[1]-a[1])*(a[0]-tx+d)/(a[0]-b[0]||1)])
+ h=a[1]+(b[1]-a[1])*(a[0]-tx+d)/(a[0]-b[0]||1)
  }
+ const q=Math.min(1,d/(s*82)),blend=q*q*(3-2*q)
+ const tangent=ty-d*Math.tan(axis)+5*s*(1-cos(q*PI))
+ points.push([tx-d,tangent+(h-tangent)*blend])
  }
  if(points.length<2)return
- const band=intro?6:2.55
+ const band=6.9*s
  c.save()
- for(let j=0;j<7;j++){
+ for(let k=0;k<7;k++){
  c.beginPath()
- points.forEach(([a,b],i)=>c.lineTo(a,b+(j-3)*band*(1+.55*i/points.length)*Math.min(1,.14+(tx-a)/(band*10))))
- c.strokeStyle=grad(points.at(-1)[0],0,tx,0,colors[j]+'00',colors[j]+'55',colors[j]+'aa')
- c.lineWidth=band*1.15;c.stroke()
+ points.forEach(([a,b],i)=>c.lineTo(a,b+(k-3)*band*(1+.18*i/points.length)))
+ const color=colors[k],g=c.createLinearGradient(tx,0,tx-Math.max(tx,1),0)
+ g.addColorStop(0,color+'00');g.addColorStop(.085,color+'aa')
+ g.addColorStop(.48,color+'72');g.addColorStop(1,color+'00')
+ c.strokeStyle=g;c.lineWidth=band*1.09;c.stroke()
  }
- for(let i=0;i<24;i++){
+ for(let i=0;i<30;i++){
  const u=(t*.46+i*.133)%1
  const p=points[Math.floor(u*points.length)]
- c.globalAlpha=.78*(1-u)
+ c.globalAlpha=.83*(1-u)
  star(p[0],p[1]+sin(i*13)*band*4,5*sin(u*PI))
  }
  c.restore()
@@ -174,7 +192,7 @@ function frame(ms){
  let dt=Math.min(.06,(ms-prev)/1000);prev=ms;t+=dt
  while(dt>0&&state==='flight'){let step=Math.min(dt,1/120);update(step);dt-=step}
  scene(dist)
- if(!bird.naturalWidth||!towers.naturalWidth||!sky.naturalWidth){
+ if(!tailReady||!bird.naturalWidth||!towers.naturalWidth||!sky.naturalWidth){
  label('Ładowanie…',W/2,360,42,'#fff','#431763')
  requestAnimationFrame(frame);return
  }
@@ -196,6 +214,7 @@ async function enterScreen(){
  if(navigator.maxTouchPoints)await screen.orientation.lock('landscape')
  }catch{}
 }
+
 
 
 

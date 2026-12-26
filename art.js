@@ -39,22 +39,30 @@ function scene(scroll){
 const bird=new Image(), towers=new Image()
 bird.src='phoenix.png'
 towers.src='gates.png'
+const feather=new Image(),plumes=document.createElement('canvas')
+let tailReady=false
+feather.onload=()=>{
+ plumes.width=840;plumes.height=280
+ const brush=plumes.getContext('2d')
+ brush.imageSmoothingQuality='high'
+ brush.drawImage(feather,0,0,840,280)
+ const fade=brush.createLinearGradient(0,0,300,0)
+ fade.addColorStop(0,'#0000');fade.addColorStop(.52,'#000a');fade.addColorStop(1,'#000')
+ brush.globalCompositeOperation='destination-in'
+ brush.fillStyle=fade;brush.fillRect(0,0,840,280)
+ tailReady=true
+}
+feather.src='tail.png'
+function tailAngle(flap){return -.098+.062*sin(flap*.56+.6)}
 function phoenix(x,y,s,tilt,phase){
  if(!bird.naturalWidth)return
  c.save();c.translate(x,y);c.rotate(tilt);c.scale(s,s)
  c.imageSmoothingQuality='high'
- for(let i=6;i>=0;i--){
- const dy=(i-3)*8,a=sin(phase*.55+i*.24)*12
- const X=-123-54*cos((i-3)*.51),Y=dy+14+a
- const plume=new Path2D(`M-12 0 C-70 ${dy-12-a},-82 ${Y+30},${X} ${Y} C-105 ${Y+57},-62 ${dy+14-a},-12 18Z`)
- c.fillStyle=grad(-26,0,X,Y,'#ffb72b','#ed3d48',colors[i],colors[i],'#fffab7')
- c.fill(plume);c.save();c.clip(plume)
- for(let j=0;j<6;j++){
- const z=j*3
- path(`M-20 1 C-70 ${dy-14-a+z},-82 ${Y+28+z},${X} ${Y}`,null,'#fff2bb66',j===1?2:.65)
- }
+ c.save()
+ c.translate(-24,10)
+ c.rotate(tailAngle(phase))
+ c.drawImage(plumes,-184,-33,187,62)
  c.restore()
- }
  function wing(far){
  c.save()
  const beat=cos(phase-(far?.23:0))
@@ -80,8 +88,8 @@ const designs=[
 function gateShape(g){
  const [top,bottom]=designs[g.kind]
  let upper=g.mid-g.gap/2,lower=g.mid+g.gap/2
- const wave=sin(elapsed*1.65+g.seed)
- if(g.kind===1){upper+=wave*24;lower+=wave*24}
+ const wave=sin(elapsed*2.14+g.seed)
+ if(g.kind===1){upper+=wave*32;lower+=wave*32}
  if(g.kind===3)upper+=wave*38
  if(g.kind===5)lower+=wave*32
  return {top,bottom,upper,lower}
@@ -125,7 +133,7 @@ function drawGate(g){
  if(top===3)pendulum(g);else obstacle(g.x,upper,-1,top);obstacle(g.x,lower,1,bottom)
 }
 function swing(g){
- const r=gateShape(g).upper+24,a=.29*sin(elapsed*2.35+g.seed)
+ const r=gateShape(g).upper+24,a=.29*sin(elapsed*2.62+g.seed)
  return {cx:g.x+r*sin(a),cy:r*cos(a)-62}
 }
 function pendulum(g){
@@ -149,3 +157,4 @@ function pendulum(g){
  oval(-10,-13,4,3,'#fffada')
  c.restore()
 }
+
