@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id)
 let best=0
 try{best=Number(localStorage.feniks)||0}catch{}
 $('record').textContent=best+' m'
-let pitch=0, state='intro',y=360,v=0,dist=0,gates=[],trail=[],notes=[],phase=0,elapsed=0,end=0,score=0
+let count=0,pitch=0, state='intro',y=360,v=0,dist=0,gates=[],trail=[],notes=[],phase=0,elapsed=0,end=0,score=0
 let ctx,bus,muted=false,duration=0,playAt=0
 function audio(){
  if(!window.AudioContext)return
@@ -39,12 +39,12 @@ $('sound').onclick=()=>{
 }
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():enterScreen()
 if(!document.fullscreenEnabled)$('full').hidden=true
-function jump(){
+function jump(){if(!bird.naturalWidth||!towers.naturalWidth||!sky.naturalWidth)return
  audio()
  if(state==='over'&&t-end<.45)return
  if(state!=='flight'){
  if(bus){bus.disconnect();bus=null;audio()}
- state='flight';dist=elapsed=score=0;trail=[];pitch=0;notes=[360];y=360;gates=[];phase=0
+ state='flight';count=dist=elapsed=score=0;trail=[];pitch=0;notes=[360];y=360;gates=[];phase=0
  $('hint').style.display='none'
  }
  v=-352
@@ -68,16 +68,15 @@ function update(dt){
  trail.unshift(tip)
  while(trail.length&&trail.at(-1)[0]<-12)trail.pop()
  for(let g of gates)g.x-=speed*dt
- if(gates[0]?.x<-50)gates.shift()
+ if(gates[0]?.x<-190)gates.shift()
  let last=gates.at(-1)
  if(!last||last.x<W-360*scale()){
  const mid=last?Math.min(503,Math.max(217,last.mid+Math.random()*278-139)):360
- gates.push({x:last?last.x+360*scale():Math.min(W+52,px()+550),mid,gap:Math.max(176,272-elapsed*2.4)})
+  const kind=count<designs.length?count:(last.kind+1+Math.floor(Math.random()*(designs.length-1)))%designs.length
+ count++
+ gates.push({kind,seed:Math.random()*6.28,x:last?last.x+360*scale():Math.min(W+52,px()+550),mid,gap:Math.max(192,272-elapsed*2.4)+(kind>2?30:0)})
  }
- if(y<12||y>708||gates.some(g=>{
- let dx=Math.abs(g.x-px()),edge=g.gap/2-Math.abs(y-g.mid)
- return dx<35+15*scale()&&edge<12*scale()-Math.max(0,dx-16*scale())*1.35
- })){
+ if(y<12||y>708||gates.some(g=>hits(g,px(),y))){
  state='over';end=t;notes.push(y);song()
  if(score>best){best=score;try{localStorage.feniks=best}catch{}}
  $('record').textContent=best+' m'
@@ -129,7 +128,7 @@ function ribbon(x,y,s,angle,flap){
  c.restore()
 }
 function menu(){
- const m=W/2,sz=Math.min(91,W*.106),s=Math.min(1.52,W/298),x=m+42*s,b=371+sin(t*3)*9
+ const m=W/2,sz=Math.min(91,W*.106),s=Math.min(1.44,W/298),x=m+42*s,b=377+sin(t*3)*9
  ribbon(x,b,s,-.07+.04*sin(t*3),4.45+1.12*sin(t*4.4))
  phoenix(x,b,s,-.07+.04*sin(t*3),4.45+1.12*sin(t*4.4))
  c.save();c.shadowColor='#391463';c.shadowBlur=14;c.shadowOffsetY=6
@@ -175,9 +174,13 @@ function frame(ms){
  let dt=Math.min(.06,(ms-prev)/1000);prev=ms;t+=dt
  while(dt>0&&state==='flight'){let step=Math.min(dt,1/120);update(step);dt-=step}
  scene(dist)
+ if(!bird.naturalWidth||!towers.naturalWidth||!sky.naturalWidth){
+ label('Ładowanie…',W/2,360,42,'#fff','#431763')
+ requestAnimationFrame(frame);return
+ }
  if(state==='intro')menu()
  else{
- for(let g of gates){spire(g.x,g.mid-g.gap/2,-1);spire(g.x,g.mid+g.gap/2,1)}
+ for(let g of gates)drawGate(g)
  ribbon(px(),y,.48*scale(),pitch,phase);phoenix(px(),y,.48*scale(),pitch,phase)
  if(state==='over')results()
  }
@@ -193,5 +196,8 @@ async function enterScreen(){
  if(navigator.maxTouchPoints)await screen.orientation.lock('landscape')
  }catch{}
 }
+
+
+
 
 

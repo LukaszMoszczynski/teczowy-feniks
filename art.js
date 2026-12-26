@@ -36,62 +36,116 @@ function scene(scroll){
  }
  c.globalAlpha=1
 }
+const bird=new Image(), towers=new Image()
+bird.src='phoenix.png'
+towers.src='gates.png'
 function phoenix(x,y,s,tilt,phase){
+ if(!bird.naturalWidth)return
  c.save();c.translate(x,y);c.rotate(tilt);c.scale(s,s)
- // Long curling tail plumes
+ c.imageSmoothingQuality='high'
  for(let i=6;i>=0;i--){
- const dy=(i-3)*9,a=sin(phase*.55+i*.24)*12
- const X=-137-40*cos((i-3)*.65),Y=dy+14+a
- path(`M-12 1 C-70 ${dy-12-a},-82 ${Y+30},${X} ${Y} C-105 ${Y+57},-62 ${dy+14-a},-12 14Z`,grad(-20,0,X,Y,'#ffb72b',colors[i],colors[i],'#fffab7'),'#fff4ba99',.8)
+ const dy=(i-3)*8,a=sin(phase*.55+i*.24)*12
+ const X=-123-54*cos((i-3)*.51),Y=dy+14+a
+ const plume=new Path2D(`M-12 0 C-70 ${dy-12-a},-82 ${Y+30},${X} ${Y} C-105 ${Y+57},-62 ${dy+14-a},-12 18Z`)
+ c.fillStyle=grad(-26,0,X,Y,'#ffb72b','#ed3d48',colors[i],colors[i],'#fffab7')
+ c.fill(plume);c.save();c.clip(plume)
+ for(let j=0;j<6;j++){
+ const z=j*3
+ path(`M-20 1 C-70 ${dy-14-a+z},-82 ${Y+28+z},${X} ${Y}`,null,'#fff2bb66',j===1?2:.65)
+ }
+ c.restore()
  }
  function wing(far){
- c.save();c.translate(far?5:-5,0)
- const beat=cos(phase-(far?.25:0))
- c.rotate((far?.42:0)+beat*.62-.15)
- if(far)c.scale(.82,.95)
- for(let i=6;i>=0;i--){
- let a=.39+i*.185+.16*sin(phase-i*.19),l=110-i*6
- let u=-sin(a)*l,v=-cos(a)*l
- path(`M0 5 Q${u*.35+13} ${v*.62-17} ${u} ${v} Q${u*.86-6} ${v*.5+12} -10 12Z`,grad(0,0,u,v,'#fe355e',colors[i],colors[i],'#fff5b0'),'#85206980',1)
- }
- for(let i=5;i>=0;i--){
- c.save();c.rotate(-i*.26)
- path('M2 5 Q13 -22 -21 -52 Q-21 -23 -12 -4Z',grad(0,0,-12,-50,'#ea174d','#ff7a0e','#ffeb5f'),'#ffdea2',.7);c.restore()
- }
+ c.save()
+ const beat=cos(phase-(far?.23:0))
+ c.translate(far?-5:-17,far?1:12)
+ c.rotate((far?.42:-.04)+beat*.62)
+ c.scale(far?.78:1,(far?.85:1)*(.87+.16*beat))
+ c.drawImage(bird,768,0,768,1024,-93,-115,102,136)
  c.restore()
  }
  wing(true)
- path('M-51 9 Q-32 10 -16 -3 Q3 -12 12 -23 C45 -49 48 -6 22 12 Q3 30 -51 9Z',grad(0,-14,5,21,'#ff7811','#ff3040','#bb1353'),'#942049',1.4)
- path('M-24 13 Q15 18 18 -13 L36 -12 Q28 21 -10 19Z',grad(0,-10,0,19,'#fffdd1','#ffe259','#ff7324'))
+ c.drawImage(bird,0,0,768,1024,-53,-99,108,144)
  wing(false)
- c.save();c.translate(26,-18+sin(phase)*1.5)
- for(let i=0;i<3;i++){
- c.save();c.rotate(i*.39+.06*sin(phase+i))
- path('M5 -9 C-7 -26 -18 -9 -38 -24 Q-24 1 4 0Z',grad(-33,-23,0,0,'#ffef63','#ff5523','#d51b63'),'#ffad45');c.restore()
- }
- path('M9 -4 Q31 -7 28 8 Q23 4 12 11Z',grad(18,-4,19,10,'#fff77a','#ff9116','#ce3a20'),'#9d362c')
- oval(0,0,18,18,grad(0,-18,0,18,'#ffcc2c','#ff451c','#ffb11a'))
- path('M-22 -4 Q-4 5 14 -5 Q20 16 -14 14 Q-6 10 -22 -4','#fff4ba')
- if(t%4.5<.13)path('M-2 0 Q6 5 12 -2',null,'#401339',2)
- else{
- oval(5,-2,7.3,8.5,'#fffef1');oval(6,-2,6,7.6,'#341035');oval(6,0,5,5,'#0086a1');oval(7,-3,4.7,5.6,'#170e39');oval(8,-6,2.4,2.4,'white');oval(4,1,1,1,'white')
- }
- oval(-5,5,4,2,'#ff9b67');c.restore();c.restore()
+ star(31,-31,2.4+sin(t*4)*1.7)
+ c.restore()
 }
-function spire(x,y,dir){
+const designs=[
+ [0,0], // amethyst
+ [1,1], // breathing rose arch
+ [0,2], // tower and hanging crystal
+ [1,2], // moving briars over a tower
+ [3,2], [0,1]
+]
+function gateShape(g){
+ const [top,bottom]=designs[g.kind]
+ let upper=g.mid-g.gap/2,lower=g.mid+g.gap/2
+ const wave=sin(elapsed*1.65+g.seed)
+ if(g.kind===1){upper+=wave*24;lower+=wave*24}
+ if(g.kind===3)upper+=wave*38
+ if(g.kind===5)lower+=wave*32
+ return {top,bottom,upper,lower}
+}
+function hits(g,x,y){
+ const {top,bottom,upper,lower}=gateShape(g)
+ const dx=Math.abs(g.x-x)
+ function touches(type,depth){
+ if(depth < -13)return false
+ const width=[Math.min(34,depth*.29),Math.min(32,10+depth*.23),Math.min(39,7+Math.max(0,depth-42)*.32)][type]
+ return dx<16+Math.max(1,width)
+ }
+  if(top===3){
+ const {cx,cy}=swing(g)
+ return Math.hypot(x-cx,y-cy)<54 || (y<cy && Math.abs(x-g.x-(cx-g.x)*y/cy)<18) || touches(bottom,y-lower)
+ }
+ return touches(top,upper-y)||touches(bottom,y-lower)
+}
+function obstacle(x,y,dir,kind){
+ if(!towers.naturalWidth)return
  c.save();c.translate(x,y);c.scale(1,dir)
- for(let i of [-1,1,0]){
- c.save();c.translate(i*21,Math.abs(i)*47);c.scale(i?.56:1,1)
- path('M-27 760 L-27 58 0 0 27 58 27 760Z',grad(-27,0,27,0,'#ec96ff','#8742c9','#421986','#271055','#8747d8'),'#391255',3)
- path('M-27 58 L0 0 -6 78Z','#fac2ff')
- path('M-6 78 L0 0 27 58Z','#a859f7')
- path('M-6 78 L-27 58 -6 164Z','#ff98ff70')
- path('M-6 78 L27 58 -6 164Z','#30075380')
+ const h=Math.max(460,(dir===1?720-y:y)+5)
+ const cx=[225,620,1023][kind],w=[132,130,148][kind]
+ c.drawImage(towers,cx-170,0,340,1254,-w/2,0,w,h)
+ if(kind===0){
+ star(0,h*.36,8+sin(t*4)*5)
+ star(-9,h*.106,5+cos(t*3)*4)
+ }else if(kind===1){
+ for(let i=0;i<5;i++){
+ const a=t*.35+i*.2,r=a%1
+ c.save();c.translate(sin(17*a)*41,r*200+16);c.rotate(16*a)
+ c.globalAlpha=sin(PI*r)
+ path('M0 5 Q-8 -3 -1 -4 Q6 -5 0 5','#ff8aaf','#ffdcbd',.65)
  c.restore()
  }
- path('M-34 91 Q0 125 34 91 L34 103 Q0 138 -34 103Z',grad(-34,0,34,0,'#ffbf6a','#fff3b7','#b8643b'))
- path('M0 92 L12 112 0 133 -12 112Z','#ff4da6','#ffdf94',3)
- star(0,112,9+sin(t*4)*2);star(-9,33,6+sin(t*4)*4)
+ }else star(0,h*.244,7+sin(t*3)*4)
  c.restore()
 }
-
+function drawGate(g){
+ const {top,bottom,upper,lower}=gateShape(g)
+ if(top===3)pendulum(g);else obstacle(g.x,upper,-1,top);obstacle(g.x,lower,1,bottom)
+}
+function swing(g){
+ const r=gateShape(g).upper+24,a=.29*sin(elapsed*2.35+g.seed)
+ return {cx:g.x+r*sin(a),cy:r*cos(a)-62}
+}
+function pendulum(g){
+ const {cx,cy}=swing(g)
+ c.save();c.translate(cx,cy)
+ c.rotate(Math.atan2(cx-g.x,cy))
+ for(let i=40;i<cy+32;i+=13){
+ c.beginPath();c.ellipse(0,-i,i%2?3:6,10,0,0,2*PI)
+ c.lineWidth=6;c.strokeStyle='#5e245d';c.stroke()
+ c.lineWidth=3;c.strokeStyle='#ffda78';c.stroke()
+ }
+ c.rotate(elapsed*1.1)
+ for(let i=0;i<8;i++){
+ c.rotate(PI/4)
+ path('M-13 -21 L0 -49 13 -21Z',grad(-10,-25,9,-25,'#ea6c28','#fffbc5','#ffbd27'),'#913450',2)
+ }
+ oval(0,0,32,32,'#963964')
+ oval(0,0,29,29,'#ffe58f')
+ oval(0,0,25,25,grad(-13,-23,14,24,'#fc9eff','#7021ae','#271265','#40c9ff'))
+ star(0,0,19+3*sin(t*4))
+ oval(-10,-13,4,3,'#fffada')
+ c.restore()
+}
